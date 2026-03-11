@@ -1,0 +1,28 @@
+# Keil uVision user-specific files
+*.uvguix.*
+*.uvoptx
+
+# Build outputs
+MDK-ARM/STM32G4_GPIO/
+MDK-ARM/*.log
+MDK-ARM/*.htm
+MDK-ARM/*.lnp
+MDK-ARM/*.dep
+MDK-ARM/*.crf
+MDK-ARM/*.d
+MDK-ARM/*.o
+MDK-ARM/*.axf
+MDK-ARM/*.map
+MDK-ARM/*.hex
+MDK-ARM/*.bin
+MDK-ARM/*.lst
+
+# VS Code local settings and generated logs
+MDK-ARM/.vscode/
+.vscode/
+
+# Temporary and backup files
+*.bak
+*.tmp
+*.temp
+~$*
