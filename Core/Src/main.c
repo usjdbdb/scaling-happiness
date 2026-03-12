@@ -61,8 +61,8 @@
 #define DAC1_SINE_TABLE_SIZE 64u
 #define VOFA_CHANNEL_COUNT 7u
 #define VF_INIT_UD_V 0.0f
-#define VF_INIT_UQ_V 3.0f
-#define VF_INIT_FREQ_HZ 5.0f
+#define VF_INIT_UQ_V 12.0f
+#define VF_INIT_FREQ_HZ 4.0f
 #define VF_INIT_VBUS_V 24.0f
 #define VF_VBUS_MIN_V 1.0f
 #define PWM_HALF_PERIOD_COUNT 8000.0f
@@ -243,8 +243,8 @@ static HAL_StatusTypeDef SetMotorPwmOutputs(uint8_t enable)
 
   if (enable != 0u)
   {
-    // 启动顺序为三路主输出、三路互补输出、最后启动 CH4 触发 ADC 注入采样。
-    // 这样可以确保功率级开始工作时，采样触发链路也同步进入运行状态。
+    // 启动顺序为三路主输出和三路互补输出。
+    // TIM1_CH4 触发链路已在初始化阶段常开，这里只控制功率级 PWM 输出。
     status = HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_1);
     if (status != HAL_OK)
     {
@@ -275,21 +275,11 @@ static HAL_StatusTypeDef SetMotorPwmOutputs(uint8_t enable)
     {
       return status;
     }
-    status = HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_4);
-    if (status != HAL_OK)
-    {
-      return status;
-    }
   }
   else
   {
-    // 停止时先关掉 CH4 触发，避免 PWM 已关断而 ADC 仍继续按定时器事件采样。
-    // 随后依次关闭互补输出和主输出，保证停机顺序清晰可控。
-    status = HAL_TIM_PWM_Stop(&htim1, TIM_CHANNEL_4);
-    if (status != HAL_OK)
-    {
-      return status;
-    }
+    // 停止时仅关闭互补输出和主输出，保留 TIM1_CH4 继续触发 ADC 注入采样。
+    // 这样停机状态下也能持续观察 raw_phase_a/raw_phase_b/raw_phase_c 的实时数据。
     status = HAL_TIMEx_PWMN_Stop(&htim1, TIM_CHANNEL_3);
     if (status != HAL_OK)
     {
@@ -399,10 +389,12 @@ int main(void)
   rtU.v_bus = VF_INIT_VBUS_V;
   VF_step();
   UpdatePwmCompareRegisters();
-  // 先打开注入采样中断，PWM 输出由按键3统一控制启停。
-  // ADC 注入组由 TIM1_CH4 触发，只有在按键启动 PWM 后才会进入实时控制闭环。
+  // TIM1_CH4 上电后即常开，专门用于持续触发 ADC 注入采样。
+  // 按键3只控制三相桥功率输出，不再影响 raw_phase_a/raw_phase_b/raw_phase_c 更新。
+  HAL_CHECK_OK(HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_4));
+  // ADC1 通过注入中断驱动控制与上传，ADC2 只保留注入采样结果供 ADC1 回调读取。
   HAL_CHECK_OK(HAL_ADCEx_InjectedStart_IT(&hadc1));
-  HAL_CHECK_OK(HAL_ADCEx_InjectedStart_IT(&hadc2));
+  HAL_CHECK_OK(HAL_ADCEx_InjectedStart(&hadc2));
   // VOFA FireWater 帧尾
   tempData[sizeof(temp) + 0] = 0x00;
   tempData[sizeof(temp) + 1] = 0x00;
@@ -418,7 +410,8 @@ int main(void)
     // 真正的电流采样、VF 运算、CCR 更新都在 ADC 注入回调里完成。
     vbus_voltage = SampleVbusVoltage();
     // 对母线电压设置最小保护值，避免极低电压时 SVPWM 除以 v_bus 导致异常放大。
-    rtU.v_bus = (vbus_voltage > VF_VBUS_MIN_V) ? vbus_voltage : VF_VBUS_MIN_V;
+    rtU.v_bus = vbus_voltage;
+    HAL_Delay(10); // 100ms 更新一次母线电压，更新频率可根据实际需求调整
   }
   /* USER CODE END WHILE */
 
@@ -550,20 +543,7 @@ void HAL_ADCEx_InjectedConvCpltCallback(ADC_HandleTypeDef *hadc)
     // ADC1 注入组依次采两路，对应 A 相和 C 相电流采样原始值。
     raw_phase_a = (uint16_t)HAL_ADCEx_InjectedGetValue(&hadc1, ADC_INJECTED_RANK_1);
     raw_phase_c = (uint16_t)HAL_ADCEx_InjectedGetValue(&hadc1, ADC_INJECTED_RANK_2);
-    // 标记 AC 两相数据已就绪，等待 ADC2 的 B 相结果后统一计算，避免跨周期错配。
-    injected_ac_ready = 1;
-  }
-  else if (hadc->Instance == ADC2)
-  {
-    // ADC2 注入组只采一路 B 相电流。
     raw_phase_b = (uint16_t)HAL_ADCEx_InjectedGetValue(&hadc2, ADC_INJECTED_RANK_1);
-
-    if (injected_ac_ready == 0u)
-    {
-      // 如果 ADC1 本周期结果还没到，直接退出，防止拿到不完整的三相数据做控制。
-      return;
-    }
-    injected_ac_ready = 0;
 
     if (phase_offset_count < CURRENT_OFFSET_CALIB_SAMPLES)
     {
