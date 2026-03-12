@@ -193,16 +193,12 @@ static float SampleVbusVoltage(void)
   // 默认保留上一次有效母线电压，避免本次规则采样失败时把控制输入写成异常值。
   float sampled_vbus = vbus_voltage;
 
-  // ADC2 规则通道当前配置为母线电压采样通道，这里在主循环中轮询刷新。
+  // 为了不频繁打断 ADC2 的注入采样链路，这里保持和已验证版本一致的轻量读取方式：
+  // 只触发规则组并直接读取当前结果，不再额外做 Poll/Stop。
   if (HAL_ADC_Start(&hadc2) == HAL_OK)
   {
-    if (HAL_ADC_PollForConversion(&hadc2, 2) == HAL_OK)
-    {
-      // ADC 结果先换算到引脚电压，再乘以分压比恢复实际母线电压。
-      sampled_vbus = (float)HAL_ADC_GetValue(&hadc2) * ADC_VREF_V / ADC_FULL_SCALE * VDC_DIVIDER_GAIN;
-    }
-    // 规则通道是单次转换模式，读取结束后主动停止，便于下次重新触发。
-    (void)HAL_ADC_Stop(&hadc2);
+    // ADC 结果先换算到引脚电压，再乘以分压比恢复实际母线电压。
+    sampled_vbus = (float)HAL_ADC_GetValue(&hadc2) * ADC_VREF_V / ADC_FULL_SCALE * VDC_DIVIDER_GAIN;
   }
 
   return sampled_vbus;
@@ -411,7 +407,7 @@ int main(void)
     vbus_voltage = SampleVbusVoltage();
     // 对母线电压设置最小保护值，避免极低电压时 SVPWM 除以 v_bus 导致异常放大。
     rtU.v_bus = vbus_voltage;
-    HAL_Delay(10); // 100ms 更新一次母线电压，更新频率可根据实际需求调整
+    HAL_Delay(10); // 10ms 更新一次母线电压，更新频率可根据实际需求调整
   }
   /* USER CODE END WHILE */
 
