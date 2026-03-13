@@ -1574,24 +1574,19 @@
           <GroupName>MATLAB</GroupName>
           <Files>
             <File>
-              <FileName>mw_cmsis.h</FileName>
+              <FileName>currloop.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\MATLAB\currloop.c</FilePath>
+            </File>
+            <File>
+              <FileName>currloop.h</FileName>
               <FileType>5</FileType>
-              <FilePath>..\MATLAB\mw_cmsis.h</FilePath>
+              <FilePath>..\MATLAB\currloop.h</FilePath>
             </File>
             <File>
               <FileName>rtwtypes.h</FileName>
               <FileType>5</FileType>
               <FilePath>..\MATLAB\rtwtypes.h</FilePath>
-            </File>
-            <File>
-              <FileName>VF.c</FileName>
-              <FileType>1</FileType>
-              <FilePath>..\MATLAB\VF.c</FilePath>
-            </File>
-            <File>
-              <FileName>VF.h</FileName>
-              <FileType>5</FileType>
-              <FilePath>..\MATLAB\VF.h</FilePath>
             </File>
           </Files>
         </Group>
